@@ -36,7 +36,7 @@ jobs:
           foreach ($name in 'GlassIsland', 'GlassIsland-standalone') {
             $shots = Join-Path $PWD "screenshots\$name"
             $problem = $null
-            $app = Start-Process "dist\$name.exe" -ArgumentList '--snapshot', "`"$shots`"", '--demo' -PassThru
+            $app = Start-Process "dist\$name.exe" -ArgumentList '--snapshot', "`"$shots`"", '--demo', '--backdrop', 'docs\demo-backdrop.jpg' -PassThru
             if (-not $app.WaitForExit(90000)) { $app.Kill(); $problem = "$name did not finish within 90 seconds." }
             $log = Join-Path $env:APPDATA 'GlassIsland\log.txt'
             if (Test-Path $log) { Get-Content $log }
@@ -49,7 +49,7 @@ jobs:
         shell: pwsh
         run: |
           $clip = Join-Path $PWD 'screenshots\clip'
-          $app = Start-Process dist\GlassIsland.exe -ArgumentList '--clip', "`"$clip`"" -PassThru
+          $app = Start-Process dist\GlassIsland.exe -ArgumentList '--clip', "`"$clip`"", '--backdrop', 'docs\demo-backdrop.jpg' -PassThru
           if (-not $app.WaitForExit(120000)) { $app.Kill(); throw 'The recording did not finish within 2 minutes.' }
           if (-not (Test-Path (Join-Path $clip 'frames.txt'))) { throw 'No recording was written.' }
 
