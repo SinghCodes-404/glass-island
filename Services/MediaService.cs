@@ -109,9 +109,15 @@ public sealed class MediaService : Observable
         }
     }
 
+    int _refresh;
+
     async Task RefreshPropsAsync()
     {
-        if (_session == null)
+        // Players raise several events per track. Only the newest refresh may write, so that a slow, older one
+        // can't put the previous song back.
+        int refresh = ++_refresh;
+        var session = _session;
+        if (session == null)
         {
             HasMedia = false;
             Title = "Nothing playing";
@@ -121,8 +127,8 @@ public sealed class MediaService : Observable
         }
         try
         {
-            var p = await _session.TryGetMediaPropertiesAsync();
-            if (p == null) return;
+            var p = await session.TryGetMediaPropertiesAsync();
+            if (p == null || refresh != _refresh) return;
             string title = string.IsNullOrWhiteSpace(p.Title) ? "Unknown title" : p.Title;
             string artist = string.IsNullOrWhiteSpace(p.Artist) ? (p.AlbumTitle ?? "") : p.Artist;
             string key = title + "\u0001" + artist;
@@ -141,19 +147,20 @@ public sealed class MediaService : Observable
                     await reader.LoadAsync((uint)stream.Size);
                     reader.ReadBytes(bytes);
                     art = DecodeArt(bytes, out var srcSize);
-                    App.Log($"Now playing from '{_session.SourceAppUserModelId}', artwork {srcSize} px");
+                    App.Log($"Now playing from '{session.SourceAppUserModelId}', artwork {srcSize} px");
                 }
+                if (refresh != _refresh) return;
             }
             // Some players hand Windows tiny artwork (Firefox: 60×60). Keep a sharper copy from an earlier
             // lookup of this same track, otherwise show what we have and try to find a 600 px version.
             bool small = art == null || art.PixelWidth < 300;
-            if (small && HdCache.TryGetValue(key, out var hd) && hd != null) art = hd;
+            if (small && HdCache.TryGet(key, out var hd) && hd != null) art = hd;
             Art = art;
-            SourceApp = _session.SourceAppUserModelId ?? "";
+            SourceApp = session.SourceAppUserModelId ?? "";
             App.Log($"Player: '{SourceName}' → {AppWindows.Describe(SourceApp, title)}");
             ArtColor = ColorTools.Dominant(art) ?? WpfColor.FromRgb(0x9E, 0xA7, 0xFF);
             // Only real tracks: untitled sessions (voice calls, some web players) have nothing to look up.
-            if (small && !string.IsNullOrWhiteSpace(p.Title) && !HdCache.ContainsKey(key) && OnlineArtwork()) _ = UpgradeArtAsync(key, title, artist);
+            if (small && !string.IsNullOrWhiteSpace(p.Title) && !HdCache.Contains(key) && OnlineArtwork()) _ = UpgradeArtAsync(key, title, artist);
 
             if (key != _lastTrackKey)
             {
@@ -170,7 +177,8 @@ public sealed class MediaService : Observable
     public Func<bool> OnlineArtwork { get; set; } = () => true;
 
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(5) };
-    static readonly Dictionary<string, BitmapSource?> HdCache = [];   // per track; null = looked up, nothing found
+    /// <summary>Per track; null = looked up, nothing found. Capped, because each 600×600 cover takes about 1.4 MB.</summary>
+    static readonly LruCache<string, BitmapSource?> HdCache = new(16);
 
     /// <summary>
     /// Finds 600×600 artwork for a track when the player only provides a thumbnail. Only the title and artist
@@ -178,13 +186,12 @@ public sealed class MediaService : Observable
     /// </summary>
     async Task UpgradeArtAsync(string key, string title, string artist)
     {
-        HdCache[key] = null;
+        HdCache.Set(key, null);
         try
         {
-            string t = CleanTitle(title), a = CleanArtist(artist);
+            string t = TrackText.CleanTitle(title), a = TrackText.CleanArtist(artist);
             if (t.Length == 0) return;
-            // Search with the lead artist only: "A and B" / "A & B" / "A, B" confuses the search.
-            string lead = System.Text.RegularExpressions.Regex.Split(a, @"\s+(?:and|x|feat\.?|ft\.?)\s+|\s*[&,]\s*", System.Text.RegularExpressions.RegexOptions.IgnoreCase)[0].Trim();
+            string lead = TrackText.LeadArtist(a);
             string? artUrl = null;
             foreach (var store in Stores())
             {
@@ -192,11 +199,9 @@ public sealed class MediaService : Observable
                 using var doc = System.Text.Json.JsonDocument.Parse(await Http.GetStringAsync(url));
                 foreach (var r in doc.RootElement.GetProperty("results").EnumerateArray())
                 {
-                    string rt = Norm(r.TryGetProperty("trackName", out var tn) ? tn.GetString() ?? "" : "");
-                    string ra = Norm(r.TryGetProperty("artistName", out var an) ? an.GetString() ?? "" : "");
-                    bool titleOk = rt.Length > 0 && (rt == Norm(t) || rt.StartsWith(Norm(t) + " ") || Norm(t).StartsWith(rt + " "));
-                    bool artistOk = a.Length == 0 || Norm(a).Split(' ').Any(w => w.Length >= 3 && ra.Contains(w));
-                    if (!titleOk || !artistOk || !r.TryGetProperty("artworkUrl100", out var au)) continue;
+                    string rt = r.TryGetProperty("trackName", out var tn) ? tn.GetString() ?? "" : "";
+                    string ra = r.TryGetProperty("artistName", out var an) ? an.GetString() ?? "" : "";
+                    if (!TrackText.IsMatch(t, a, rt, ra) || !r.TryGetProperty("artworkUrl100", out var au)) continue;
                     artUrl = au.GetString()?.Replace("100x100bb", "600x600bb");
                     break;
                 }
@@ -205,13 +210,17 @@ public sealed class MediaService : Observable
             if (artUrl == null) { App.Log($"HD artwork: no confident match for '{title}' by '{artist}'"); return; }
 
             var img = DecodeArt(await Http.GetByteArrayAsync(artUrl), out var size);
-            HdCache[key] = img;
+            HdCache.Set(key, img);
             if (img == null || key != _lastTrackKey) return;   // track changed meanwhile
             Art = img;
             ArtColor = ColorTools.Dominant(img) ?? ArtColor;
             App.Log($"HD artwork: {size} px for '{title}'");
         }
-        catch (Exception ex) { App.Log("HD artwork lookup failed: " + ex.Message); }
+        catch (Exception ex)
+        {
+            HdCache.Remove(key);   // offline or timed out, which is not "nothing found": try again next time
+            App.Log("HD artwork lookup failed: " + ex.Message);
+        }
     }
 
     /// <summary>
@@ -239,21 +248,6 @@ public sealed class MediaService : Observable
         "Canada Central Standard Time" => "CA", "Nepal Standard Time" => "NP", "Sri Lanka Standard Time" => "LK",
         _ => null
     };
-
-    /// <summary>"Song (Official Video) [4K] ft. X" → "Song".</summary>
-    static string CleanTitle(string s)
-    {
-        var core = System.Text.RegularExpressions.Regex.Replace(s, @"\(.*?\)|\[.*?\]|\s(ft\.?|feat\.?|featuring)\s.*$", " ", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
-        if (core.Contains(" - ")) core = core[(core.IndexOf(" - ") + 3)..];   // "Artist - Song" (YouTube style)
-        return core.Length > 0 ? core.Trim() : s.Trim();
-    }
-
-    static string CleanArtist(string s) =>
-        System.Text.RegularExpressions.Regex.Replace(s, @"\s*-\s*Topic$|VEVO$|Official", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
-
-    static string Norm(string s) =>
-        System.Text.RegularExpressions.Regex.Replace(s.ToLowerInvariant().Replace("&", " and "), @"[^\p{L}\p{N} ]", " ").Trim()
-            .Replace("  ", " ");
 
     /// <summary>
     /// Decodes the artwork at its native resolution (capped at 600 px, enough for the 98 px card on a 4K

@@ -69,7 +69,7 @@ public sealed class MainViewModel : Observable
         var pattern = CultureInfo.CurrentCulture.DateTimeFormat.ShortTimePattern.Contains('H') ? "HH:mm" : "h:mm";
         Time = now.ToString(pattern, CultureInfo.CurrentCulture);
         Date = now.ToString("ddd, d MMM", CultureInfo.CurrentCulture);
-        if (Month != now.ToString("MMM", CultureInfo.CurrentCulture) || Week.Count == 0 || !Week[3].Number.Equals(now.Day.ToString()))
+        if (Month != now.ToString("MMM", CultureInfo.CurrentCulture) || Week.Count == 0 || Week[3].Number != now.Day.ToString("00"))
         {
             Month = now.ToString("MMM", CultureInfo.CurrentCulture);
             Week = Enumerable.Range(-3, 7).Select(d =>
@@ -290,7 +290,7 @@ public sealed class WallpapersViewModel : Observable
         w.IsCurrent = true;
         Current = w;
         IsPaused = false;
-        if (!_recent.Contains(w.Dir)) _recent.Insert(0, w.Dir);
+        RecentList.Touch(_recent, w.Dir);
 
         var preview = w.PreviewPath != null ? ThumbLoader.Decode(w.PreviewPath, 96) : null;
         if (_root.Settings.MatchAccentToWallpaper && ColorTools.Dominant(preview) is { } c)

@@ -104,6 +104,7 @@ public static class Installer
             Process.Start(new ProcessStartInfo("cmd.exe", $"/c ping -n 3 127.0.0.1 >nul & rmdir /s /q \"{Dir}\"")
             {
                 UseShellExecute = false, CreateNoWindow = true,
+                WorkingDirectory = Path.GetTempPath(),   // Windows won't remove a folder that is someone's current directory
             });
         MessageBox.Show("Glass Island was removed.", Title, MessageBoxButton.OK, MessageBoxImage.Information);
     }

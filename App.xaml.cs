@@ -9,6 +9,8 @@ public partial class App : Application
     Mutex? _single;
 
     public static string? SnapshotDir { get; private set; }
+    /// <summary>--clip folder: record a short tour of the island as numbered pictures, for a demo video.</summary>
+    public static string? ClipDir { get; private set; }
     public static bool Demo { get; private set; }
     public static string? BackdropPath { get; private set; }
     public static string? BenchFile { get; private set; }
@@ -17,8 +19,8 @@ public partial class App : Application
     /// <summary>--ask "prompt" (repeatable): send prompts to the assistant, log the replies, exit.</summary>
     public static List<string> AskPrompts { get; } = [];
 
-    /// <summary>Scripted runs (snapshots, benchmark, --ask): no hotkey, no single-instance lock, no auto-tuck.</summary>
-    public static bool Scripted => SnapshotDir != null || BenchFile != null || AskPrompts.Count > 0;
+    /// <summary>Scripted runs (snapshots, clip, benchmark, --ask): no hotkey, no single-instance lock, no auto-tuck.</summary>
+    public static bool Scripted => SnapshotDir != null || ClipDir != null || BenchFile != null || AskPrompts.Count > 0;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -29,6 +31,7 @@ public partial class App : Application
         for (int i = 0; i < e.Args.Length; i++)
         {
             if (e.Args[i] == "--snapshot" && i + 1 < e.Args.Length) SnapshotDir = e.Args[++i];
+            else if (e.Args[i] == "--clip" && i + 1 < e.Args.Length) ClipDir = e.Args[++i];
             else if (e.Args[i] == "--demo") Demo = true;
             else if (e.Args[i] == "--backdrop" && i + 1 < e.Args.Length) BackdropPath = e.Args[++i];
             else if (e.Args[i] == "--bench" && i + 1 < e.Args.Length) BenchFile = e.Args[++i];
@@ -46,16 +49,20 @@ public partial class App : Application
             Log($"Starting from {Environment.ProcessPath}");
         }
 
+        bool started = false;
         DispatcherUnhandledException += (_, args) =>
         {
             Log("Unhandled: " + args.Exception);
             args.Handled = true;
+            // Without a window there is nothing to keep alive: an invisible process would only block the next launch.
+            if (!started) Shutdown(1);
         };
         TaskScheduler.UnobservedTaskException += (_, args) => { Log("Task: " + args.Exception); args.SetObserved(); };
 
         var window = new MainWindow();
         MainWindow = window;
         window.Show();
+        started = true;
     }
 
     protected override void OnExit(ExitEventArgs e)

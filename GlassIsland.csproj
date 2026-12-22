@@ -11,7 +11,7 @@
     <RootNamespace>GlassIsland</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\island.ico</ApplicationIcon>
-    <Version>1.1.0</Version>
+    <Version>1.1.1</Version>
     <Product>Glass Island</Product>
 
     <!-- Workstation GC with background (concurrent) collection: full collections run beside the UI thread
@@ -22,7 +22,15 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CA1416</NoWarn>
+    <!-- Lets the project compile (not run) on Linux and macOS, for checking changes. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The test project lives inside this folder but is built on its own. -->
+    <Compile Remove="tests\**" />
+    <None Remove="tests\**" />
+  </ItemGroup>
 
   <ItemGroup>
     <Resource Include="Assets\island.ico" />

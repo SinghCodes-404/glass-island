@@ -70,13 +70,13 @@ public sealed class GeminiAgent
     /// <summary>Used, in order, when the chosen model is overloaded (HTTP 503) or rate-limited.</summary>
     public static readonly string[] Fallbacks = ["gemini-3.6-flash", "gemini-3.5-flash-lite"];
 
-    /// <summary>
-    /// "High demand" (503), rate limits (429) and server errors are usually momentary: retry the same model after
-    /// ~1 s and ~3 s, then fall back to lighter models. Only retries if nothing has been shown to the user yet.
-    /// </summary>
     /// <summary>Models that just reported overload are skipped for a while, so every message doesn't wait on them.</summary>
     static readonly Dictionary<string, DateTime> OverloadedUntil = [];
 
+    /// <summary>
+    /// "High demand" (503), rate limits (429) and server errors are usually momentary: retry the same model once
+    /// after ~1 s, then fall back to lighter models. Only retries if nothing has been shown to the user yet.
+    /// </summary>
     async Task<List<ToolCall>> StreamWithRetryAsync(string apiKey, JsonNode input, string systemInstruction, JsonArray tools,
         Action<string> onText, CancellationToken ct)
     {

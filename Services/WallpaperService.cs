@@ -49,6 +49,9 @@ public sealed class WallpaperItem : Observable
         Raise(nameof(Thumb));
     }
 
+    /// <summary>The queued decode was dropped before it ran: let the next binding read ask again.</summary>
+    internal void CancelRequest() => _requested = false;
+
     internal void DropThumb()
     {
         if (_thumb == null) return;
@@ -73,7 +76,11 @@ public static class ThumbLoader
         lock (Gate)
         {
             Pending.AddFirst(item);
-            while (Pending.Count > 80) Pending.RemoveLast(); // tiles scrolled past long ago
+            while (Pending.Count > 80)   // tiles scrolled past long ago; they ask again when they come back
+            {
+                Pending.Last!.Value.CancelRequest();
+                Pending.RemoveLast();
+            }
             if (_running) return;
             _running = true;
         }
@@ -167,7 +174,11 @@ public static class ThumbLoader
     /// <summary>Called when the panel has been closed for a while.</summary>
     public static void ReleaseAll()
     {
-        lock (Gate) Pending.Clear();
+        lock (Gate)
+        {
+            foreach (var i in Pending) i.CancelRequest();
+            Pending.Clear();
+        }
         foreach (var i in Loaded) i.DropThumb();
         Loaded.Clear();
     }
@@ -304,9 +315,10 @@ public sealed class WallpaperService
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Wallpapers"),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Web", "Wallpaper"),
         };
+        var walk = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true };   // one locked folder must not empty the list
         var items = new List<WallpaperItem>();
         foreach (var d in dirs.Where(Directory.Exists))
-            foreach (var f in Directory.EnumerateFiles(d, "*.*", SearchOption.AllDirectories).Where(f => exts.Contains(Path.GetExtension(f))).Take(400))
+            foreach (var f in Directory.EnumerateFiles(d, "*", walk).Where(f => exts.Contains(Path.GetExtension(f))).Take(400))
                 items.Add(new WallpaperItem
                 {
                     Id = f, Title = Path.GetFileNameWithoutExtension(f), Type = "image",

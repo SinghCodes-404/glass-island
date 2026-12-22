@@ -264,6 +264,12 @@ public partial class MainWindow : Window
             await RunSnapshots(App.SnapshotDir);
             return;
         }
+        if (App.ClipDir != null)
+        {
+            AppSettings.ReadOnly = true;
+            await RunClip(App.ClipDir);
+            return;
+        }
         if (App.AskPrompts.Count > 0)
         {
             await RunAskTest();
@@ -1246,13 +1252,7 @@ public partial class MainWindow : Window
             LoadFakeScreen(App.BackdropPath);
             CaptureBackdrop();
         }
-        if (App.Demo)
-        {
-            _vm.Media.LoadDemo();
-            if (_vm.Focus.Todos.Count == 0)
-                foreach (var t in new[] { "Ship the island v1", "Review wallpaper picks", "Reply to design feedback" })
-                    _vm.Focus.Todos.Add(new TodoItem(t, t.StartsWith("Review"), () => { }));
-        }
+        if (App.Demo) LoadDemoData();
         await Settle();
         await Shot(dir, "01-pill");
 
@@ -1306,6 +1306,95 @@ public partial class MainWindow : Window
         await Settle();
         await Shot(dir, "09-tucked-line");
 
+        Close();
+    }
+
+    void LoadDemoData()
+    {
+        _vm.Media.LoadDemo();
+        if (_vm.Focus.Todos.Count == 0)
+            foreach (var t in new[] { "Ship the island v1", "Review wallpaper picks", "Reply to design feedback" })
+                _vm.Focus.Todos.Add(new TodoItem(t, t.StartsWith("Review"), () => { }));
+    }
+
+    // ───────────────────────────── demo clip (--clip <dir> [--backdrop <image>]) ─────────────────────────────
+
+    /// <summary>
+    /// Plays a tour of the island with made-up data and saves it as numbered pictures. Screen recorders can't do this:
+    /// the island is excluded from capture. "frames.txt" lists the pictures with their real durations, for
+    /// ffmpeg -f concat -i frames.txt.
+    /// </summary>
+    async Task RunClip(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        LoadDemoData();
+        await _vm.Walls.EnsureLoadedAsync();
+        WarmUpPanels();
+        // A still picture of the screen (or the chosen image) stands in for the live desktop.
+        if (App.BackdropPath != null) LoadFakeScreen(App.BackdropPath);
+        else
+        {
+            var mon = PrimaryMonitorRect();
+            _fakeScreen = BackdropCapture.CaptureRaw(new Int32Rect(mon.Left, mon.Top, mon.Width, mon.Height));
+        }
+        SnapshotBg.Source = new CroppedBitmap(_fakeScreen, ScreenRegion());
+        SnapshotBg.Visibility = Visibility.Visible;
+        CaptureBackdrop();
+        await Task.Delay(800);
+
+        var times = new List<TimeSpan>();
+        var saves = new List<Task>();
+        void Record(object? sender, EventArgs e)
+        {
+            var t = ((RenderingEventArgs)e).RenderingTime;
+            if (times.Count > 0 && (t - times[^1]).TotalMilliseconds < 38) return;   // about 25 pictures a second
+            times.Add(t);
+            var rtb = new RenderTargetBitmap(_screenRect.Width, _screenRect.Height, 96 * _dpi, 96 * _dpi, PixelFormats.Pbgra32);
+            rtb.Render(Root);
+            rtb.Freeze();
+            var path = Path.Combine(dir, $"frame-{times.Count:0000}.png");
+            saves.Add(Task.Run(() =>
+            {
+                var enc = new PngBitmapEncoder();
+                enc.Frames.Add(BitmapFrame.Create(rtb));
+                using var fs = File.Create(path);
+                enc.Save(fs);
+            }));
+        }
+
+        CompositionTarget.Rendering += Record;
+        await Task.Delay(900);
+        Island_MouseEnter(Island, null!);
+        await Task.Delay(1100);
+        Expand("Home");
+        await Task.Delay(1800);
+        SelectTab("Wallpapers");
+        await Task.Delay(1100);
+        for (int i = 0; i < 6; i++) { ScrollBy(110); await Task.Delay(140); }
+        await Task.Delay(700);
+        SelectTab("Theme");
+        await Task.Delay(1400);
+        _vm.Assistant.LoadDemo();
+        SelectTab("Ask");
+        await Task.Delay(1900);
+        Collapse();
+        _vm.Focus.Demo(TimeSpan.FromSeconds(17 * 60 + 42));
+        await Task.Delay(1500);
+        ShowToast("Focus session complete", "Nice work, take a short break", null, "\uE73E");
+        await Task.Delay(1900);
+        EndToast();
+        Tuck();
+        await Task.Delay(1300);
+        CompositionTarget.Rendering -= Record;
+        await Task.WhenAll(saves);
+
+        var list = new System.Text.StringBuilder("ffconcat version 1.0\n");
+        for (int i = 0; i < times.Count; i++)
+        {
+            double seconds = i + 1 < times.Count ? (times[i + 1] - times[i]).TotalSeconds : 0.04;
+            list.Append(System.Globalization.CultureInfo.InvariantCulture, $"file frame-{i + 1:0000}.png\nduration {seconds:F4}\n");
+        }
+        File.WriteAllText(Path.Combine(dir, "frames.txt"), list.ToString());
         Close();
     }
 

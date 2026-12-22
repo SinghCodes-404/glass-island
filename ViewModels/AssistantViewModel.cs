@@ -350,7 +350,8 @@ public sealed class AssistantViewModel : Observable
 
             case "complete_task":
             {
-                var q = S("text") ?? "";
+                var q = S("text")?.Trim();
+                if (string.IsNullOrEmpty(q)) return new JsonObject { ["error"] = "Say which task." };   // "" would match any task
                 var t = focus.Todos.FirstOrDefault(x => !x.Done && x.Text.Contains(q, StringComparison.CurrentCultureIgnoreCase));
                 if (t == null) return new JsonObject { ["error"] = "No open task contains that text." };
                 t.Done = true;

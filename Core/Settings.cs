@@ -1,6 +1,5 @@
 using System.IO;
 using System.Text.Json;
-using System.Windows.Threading;
 
 namespace GlassIsland.Core;
 
@@ -10,7 +9,7 @@ public sealed class TodoDto
     public bool Done { get; set; }
 }
 
-public sealed class AppSettings
+public sealed partial class AppSettings
 {
     public List<string> Favorites { get; set; } = [];
     public List<TodoDto> Todos { get; set; } = [];
@@ -39,44 +38,52 @@ public sealed class AppSettings
     static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "GlassIsland");
     static readonly string FilePath = Path.Combine(Dir, "settings.json");
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
-    static DispatcherTimer? _saveTimer;
 
     public static string DataDir => Dir;
 
-    /// <summary>Set during design snapshots so demo data never touches the user's settings.</summary>
-    public static bool ReadOnly { get; set; }
+    public static AppSettings Load() => LoadFrom(FilePath);
 
-    public static AppSettings Load()
+    /// <summary>
+    /// Reads the settings, or starts fresh when there are none. An unreadable file is first copied to
+    /// "settings.json.bad": it also holds the task list, and the next save would otherwise replace it for good.
+    /// </summary>
+    public static AppSettings LoadFrom(string path)
     {
         try
         {
-            if (File.Exists(FilePath))
-                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new AppSettings();
+            if (File.Exists(path))
+                return (JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path)) ?? new AppSettings()).Sanitize();
         }
-        catch { /* corrupt settings: start fresh */ }
+        catch
+        {
+            try { File.Copy(path, path + ".bad", overwrite: true); } catch { /* best effort */ }
+        }
         return new AppSettings();
     }
 
-    /// <summary>Debounced save, so rapid toggles cost a single disk write.</summary>
-    public void Save()
+    /// <summary>Writes to a temporary file, then swaps it in, so a crash mid-write can't leave half a file.</summary>
+    public void SaveTo(string path)
     {
-        if (_saveTimer == null)
-        {
-            _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
-            _saveTimer.Tick += (_, _) => { _saveTimer.Stop(); SaveNow(); };
-        }
-        _saveTimer.Stop();
-        _saveTimer.Start();
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var temp = path + ".tmp";
+        File.WriteAllText(temp, JsonSerializer.Serialize(this, Json));
+        File.Move(temp, path, overwrite: true);
     }
 
-    public void SaveNow()
+    /// <summary>Repairs values that a hand-edited or damaged file can contain and the app can't work with.</summary>
+    public AppSettings Sanitize()
     {
-        if (ReadOnly) return;
-        try
-        {
-            Directory.CreateDirectory(Dir);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, Json));
-        }
-        catch { /* settings are best effort */ }
+        Favorites = Favorites?.Where(f => !string.IsNullOrEmpty(f)).Distinct().ToList() ?? [];
+        Todos = Todos?.Where(t => !string.IsNullOrWhiteSpace(t?.Text)).ToList() ?? [];
+        if (ThemeMode is not ("Manual" or "Auto")) ThemeMode = "Manual";
+        if (TuckStyle is not ("Line" or "Hidden")) TuckStyle = "Line";
+        if (string.IsNullOrWhiteSpace(AssistantModel)) AssistantModel = new AppSettings().AssistantModel;
+        LightHour = Math.Clamp(LightHour, 0, 23);
+        DarkHour = Math.Clamp(DarkHour, 0, 23);
+        if (FocusMinutes is < 1 or > 240) FocusMinutes = 25;
+        if (TuckSeconds is < 0 or > 3600) TuckSeconds = 4;
+        if (RotateMinutes is < 0 or > 1440) RotateMinutes = 0;
+        if (Monitor < -1) Monitor = -1;
+        return this;
     }
 }

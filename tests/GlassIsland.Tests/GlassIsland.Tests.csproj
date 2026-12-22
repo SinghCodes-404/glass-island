@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Tests for the parts of Glass Island that need no window, so they run on any system.
+       The files are compiled in directly: referencing the app itself would require Windows. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\Core\ColorMath.cs" Link="App\ColorMath.cs" />
+    <Compile Include="..\..\Core\LruCache.cs" Link="App\LruCache.cs" />
+    <Compile Include="..\..\Core\RecentList.cs" Link="App\RecentList.cs" />
+    <Compile Include="..\..\Core\Settings.cs" Link="App\Settings.cs" />
+    <Compile Include="..\..\Core\Spring.cs" Link="App\Spring.cs" />
+    <Compile Include="..\..\Core\TrackText.cs" Link="App\TrackText.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="GlassIsland.Core" />
+  </ItemGroup>
+
+</Project>
