@@ -1,0 +1,90 @@
+# Tests and builds Glass Island on Windows for every push.
+# Pushing a tag such as v1.1.1 also prepares a DRAFT release, which stays private until it is published by hand.
+name: Build
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Test
+        run: dotnet test tests/GlassIsland.Tests -c Release
+
+      - name: Build dist\GlassIsland.exe
+        shell: pwsh
+        run: ./install.ps1
+
+      # Opens the real app with demo data, renders every screen to a picture and exits.
+      - name: Start the app and take screenshots
+        shell: pwsh
+        run: |
+          $shots = Join-Path $PWD 'screenshots'
+          $app = Start-Process dist\GlassIsland.exe -ArgumentList '--snapshot', "`"$shots`"", '--demo' -PassThru
+          if (-not $app.WaitForExit(90000)) { $app.Kill(); $problem = 'The app did not finish within 90 seconds.' }
+          $log = Join-Path $env:APPDATA 'GlassIsland\log.txt'
+          if (Test-Path $log) { Get-Content $log }
+          if ($problem) { throw $problem }
+          $count = @(Get-ChildItem $shots -Filter *.png -ErrorAction SilentlyContinue).Count
+          if ($count -lt 11) { throw "Expected 11 screenshots, found $count." }
+
+      - name: Record the demo clip as pictures
+        shell: pwsh
+        run: |
+          $clip = Join-Path $PWD 'screenshots\clip'
+          $app = Start-Process dist\GlassIsland.exe -ArgumentList '--clip', "`"$clip`"" -PassThru
+          if (-not $app.WaitForExit(120000)) { $app.Kill(); throw 'The recording did not finish within 2 minutes.' }
+          if (-not (Test-Path (Join-Path $clip 'frames.txt'))) { throw 'No recording was written.' }
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshots
+          path: screenshots
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: GlassIsland
+          path: dist/GlassIsland.exe
+          if-no-files-found: error
+
+  draft-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: GlassIsland
+          path: dist
+
+      - name: Check that the tag matches the project version
+        run: grep -qF "<Version>${TAG#v}</Version>" GlassIsland.csproj
+
+      - name: Create the draft
+        run: |
+          (cd dist && sha256sum GlassIsland.exe > GlassIsland.exe.sha256)
+          gh release create "$TAG" --draft --verify-tag --title "Glass Island ${TAG#v}" \
+            --notes-file "docs/release-notes/${TAG#v}.md" dist/GlassIsland.exe dist/GlassIsland.exe.sha256
