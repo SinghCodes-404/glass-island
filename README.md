@@ -20,6 +20,7 @@ Written in C# with WPF on .NET 10, using Windows APIs directly and no third-part
 | **Ask** | A Gemini assistant that can operate the island: "dark mode, a rainy wallpaper and 50 minutes of focus". Optional, with your own API key |
 
 After four seconds the pill tucks into a thin line at the top edge, and it hides in fullscreen video and games.
+With several monitors, it can sit on any one of them.
 
 | Wallpapers | Focus |
 |---|---|
@@ -27,22 +28,23 @@ After four seconds the pill tucks into a thin line at the top edge, and it hides
 
 ## Install
 
-Requires Windows 10 (2004) or later on a 64-bit Intel or AMD PC, and the
-[.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0).
+Requires Windows 10 (2004) or later on a 64-bit Intel or AMD PC. There is no ready-made download yet, so it is built
+from source with the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). In PowerShell, in this folder:
 
-1. Download `GlassIsland.exe` from [Releases](https://github.com/SinghCodes-404/glass-island/releases).
-2. Open it and choose **OK**.
+```
+powershell -ExecutionPolicy Bypass -File install.ps1 -Install
+```
+
+This builds `dist\GlassIsland.exe` and installs it. The file can also be copied to another PC and opened there:
+
+| Command | Builds | On the other PC |
+|---|---|---|
+| `install.ps1` | `GlassIsland.exe`, about 25 MB | Needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) |
+| `install.ps1 -Standalone` | Also `GlassIsland-standalone.exe`, about 65 MB | Needs nothing else |
 
 It installs for your account only, without admin rights, adds a Start menu entry and starts when you sign in.
 The program is not code-signed, so SmartScreen may warn about it; **More info → Run anyway** continues. To update,
 open a newer `GlassIsland.exe`. To remove it, use **Settings → Apps**.
-
-To build it yourself, with the .NET 10 SDK installed:
-
-```
-powershell -ExecutionPolicy Bypass -File install.ps1            # builds dist\GlassIsland.exe
-powershell -ExecutionPolicy Bypass -File install.ps1 -Install   # builds and installs it
-```
 
 ## Using it
 
@@ -54,6 +56,7 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -Install   # builds and ins
 | Open the music player | Click the album art |
 | Close the panel | Move the mouse away, or press Esc |
 | Change how it tucks, hides or starts | Theme tab, *Island* card |
+| Move it to another monitor | Theme tab → Island → *Show on* (shown when more than one is connected) |
 | Quit | Theme tab → Quit |
 
 In exclusive-fullscreen games nothing can draw on top, so the island stays hidden until they close.
@@ -110,11 +113,14 @@ The changes that mattered most:
 
 | Path | What it does |
 |---|---|
-| `MainWindow.xaml(.cs)` | The island's window: states, transitions, input |
+| `MainWindow.xaml(.cs)` | The island's window: layout, setup and placement on the screen |
+| `MainWindow.States.cs` | Pill, open panel, pop-up, tucked and hidden, and the moves between them |
+| `MainWindow.Geometry.cs`, `MainWindow.Glass.cs` | Springs and frame loop; screen capture thread and glass |
+| `MainWindow.Input.cs`, `MainWindow.Scripted.cs` | Mouse and keyboard; the developer options below |
 | `Core/BackdropCapture.cs` | Screen capture, blur and refraction |
 | `Core/Spring.cs` | Spring physics |
 | `Core/Installer.cs`, `Core/StartupTask.cs` | Self-install, uninstall and start at sign-in |
-| `Core/Settings.cs`, `Core/ColorMath.cs`, `Core/TrackText.cs` | Settings file, accent colours, song title matching |
+| `Core/Settings.cs`, `Core/ColorMath.cs`, `Core/TrackText.cs`, `Core/DisplayChoice.cs` | Settings file, accent colours, song title matching, choice of monitor |
 | `Services/` | Wallpaper Engine, Windows theme, media controls, volume, Gemini |
 | `ViewModels/` | The state behind each tab, and the actions the assistant can take |
 | `tests/` | Tests for the parts that need no window |

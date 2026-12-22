@@ -1,5 +1,5 @@
 # Tests and builds Glass Island on Windows for every push.
-# Pushing a tag such as v1.1.1 also prepares a DRAFT release, which stays private until it is published by hand.
+# Pushing a tag such as v1.2.0 also prepares a DRAFT release, which stays private until it is published by hand.
 name: Build
 
 on:
@@ -25,22 +25,25 @@ jobs:
       - name: Test
         run: dotnet test tests/GlassIsland.Tests -c Release
 
-      - name: Build dist\GlassIsland.exe
+      - name: Build both programs
         shell: pwsh
-        run: ./install.ps1
+        run: ./install.ps1 -Standalone
 
-      # Opens the real app with demo data, renders every screen to a picture and exits.
+      # Opens each program with demo data, renders every screen to a picture and exits.
       - name: Start the app and take screenshots
         shell: pwsh
         run: |
-          $shots = Join-Path $PWD 'screenshots'
-          $app = Start-Process dist\GlassIsland.exe -ArgumentList '--snapshot', "`"$shots`"", '--demo' -PassThru
-          if (-not $app.WaitForExit(90000)) { $app.Kill(); $problem = 'The app did not finish within 90 seconds.' }
-          $log = Join-Path $env:APPDATA 'GlassIsland\log.txt'
-          if (Test-Path $log) { Get-Content $log }
-          if ($problem) { throw $problem }
-          $count = @(Get-ChildItem $shots -Filter *.png -ErrorAction SilentlyContinue).Count
-          if ($count -lt 11) { throw "Expected 11 screenshots, found $count." }
+          foreach ($name in 'GlassIsland', 'GlassIsland-standalone') {
+            $shots = Join-Path $PWD "screenshots\$name"
+            $problem = $null
+            $app = Start-Process "dist\$name.exe" -ArgumentList '--snapshot', "`"$shots`"", '--demo' -PassThru
+            if (-not $app.WaitForExit(90000)) { $app.Kill(); $problem = "$name did not finish within 90 seconds." }
+            $log = Join-Path $env:APPDATA 'GlassIsland\log.txt'
+            if (Test-Path $log) { Get-Content $log }
+            if ($problem) { throw $problem }
+            $count = @(Get-ChildItem $shots -Filter *.png -ErrorAction SilentlyContinue).Count
+            if ($count -lt 11) { throw "${name}: expected 11 screenshots, found $count." }
+          }
 
       - name: Record the demo clip as pictures
         shell: pwsh
@@ -60,7 +63,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: GlassIsland
-          path: dist/GlassIsland.exe
+          path: dist/*.exe
           if-no-files-found: error
 
   draft-release:
@@ -85,6 +88,6 @@ jobs:
 
       - name: Create the draft
         run: |
-          (cd dist && sha256sum GlassIsland.exe > GlassIsland.exe.sha256)
+          (cd dist && sha256sum *.exe > SHA256SUMS.txt)
           gh release create "$TAG" --draft --verify-tag --title "Glass Island ${TAG#v}" \
-            --notes-file "docs/release-notes/${TAG#v}.md" dist/GlassIsland.exe dist/GlassIsland.exe.sha256
+            --notes-file "docs/release-notes/${TAG#v}.md" dist/*.exe dist/SHA256SUMS.txt
