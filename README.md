@@ -3,8 +3,9 @@
 A Dynamic Island for Windows, drawn as liquid glass. A small pill at the top of the screen shows the time, the
 current song or a focus timer, and opens into a panel for music, wallpapers, themes, tasks and an AI assistant.
 
-<!-- Demo clip: save it as docs/demo.gif and replace the image below with ![Glass Island opening](docs/demo.gif) -->
-![The open panel: now playing, calendar strip and quick toggles](docs/home.png)
+![A tour of the island: the pill, the open panel and its tabs, a focus timer, a pop-up and the tucked line](docs/demo.gif)
+
+*Recorded with the app's own `--clip` option, with made-up data over a drawn background.*
 
 Written in C# with WPF on .NET 10, using Windows APIs directly and no third-party packages.
 
@@ -25,6 +26,8 @@ With several monitors, it can sit on any one of them.
 | Wallpapers | Focus |
 |---|---|
 | ![Wallpaper library](docs/wallpapers.png) | ![Focus timer and tasks](docs/focus.png) |
+| **Theme** | **Ask** |
+| ![Theme and island settings](docs/theme.png) | ![A chat with the assistant](docs/ask.png) |
 
 ## Install
 
