@@ -367,7 +367,7 @@ public partial class MainWindow
             UpdatePill();
         }
         if (App.Scripted) return;
-        var kind = _vm.Settings.HideInFullscreen ? GetFullscreen() : Fullscreen.None;
+        var kind = _vm.Settings.HideInFullscreen ? GetFullscreen(_monitor) : Fullscreen.None;
 
         // F11 / video fullscreen: invisible, but the top-centre notch area still reveals it.
         bool overlay = kind == Fullscreen.Overlay;

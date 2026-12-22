@@ -38,6 +38,7 @@ public partial class MainWindow : Window
     IntPtr _hwnd;
     double _dpi = 1, _winW = ExpandedWinW, _winH = ExpandedWinH;
     Int32Rect _screenRect;
+    RECT _monitor;               // the monitor the island is on
     bool _expanded, _hovering, _toastActive, _animating, _keyboardMode, _hiddenForFullscreen, _instant;
     bool _visualizerRunning, _scrolling, _userAway, _tucked;
     string _tab = "Home";
@@ -97,6 +98,7 @@ public partial class MainWindow : Window
         _vm.Focus.Finished += () => ShowToast("Focus session complete", "Nice work, take a short break", null, "");
         _vm.Focus.Todos.CollectionChanged += (_, _) => UpdateTodoEmpty();
         _vm.Theme.GlassModeChanged += ApplyGlassMode;
+        _vm.Theme.IslandDisplayChanged += MoveToChosenDisplay;
         _vm.Walls.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(WallpapersViewModel.Rows) or nameof(WallpapersViewModel.IsLoading)) UpdateWallEmpty();
@@ -195,14 +197,14 @@ public partial class MainWindow : Window
                 return new IntPtr(MA_NOACTIVATE);
             case WM_DISPLAYCHANGE:
             case WM_DPICHANGED:
-                Dispatcher.BeginInvoke(PlaceWindow, DispatcherPriority.Background);
+                Dispatcher.BeginInvoke(() => { PlaceWindow(); _vm.Theme.RefreshDisplays(); }, DispatcherPriority.Background);
                 break;
         }
         return IntPtr.Zero;
     }
 
     /// <summary>
-    /// Centers the window at the top of the primary monitor. It keeps its full size forever (resizing a GPU
+    /// Centers the window at the top of its monitor. It keeps its full size forever (resizing a GPU
     /// surface is slow); what is visible and clickable is controlled by the window region instead.
     /// </summary>
     void PlaceWindow()
@@ -210,10 +212,10 @@ public partial class MainWindow : Window
         if (_hwnd == IntPtr.Zero) return;
         _winW = ExpandedWinW;
         _winH = ExpandedWinH;
-        var mon = PrimaryMonitorRect();
-        _dpi = PrimaryDpi() / 96.0;
+        (_monitor, uint dpi) = IslandMonitor(_vm.Settings.IslandDisplay);
+        _dpi = dpi / 96.0;
         int w = (int)Math.Round(_winW * _dpi), h = (int)Math.Round(_winH * _dpi);
-        int x = mon.Left + (mon.Width - w) / 2, y = mon.Top;
+        int x = _monitor.Left + (_monitor.Width - w) / 2, y = _monitor.Top;
         _screenRect = new Int32Rect(x, y, w, h);
         SetWindowPos(_hwnd, HWND_TOPMOST, x, y, w, h, SWP_NOACTIVATE);
         Root.Width = _winW;
@@ -222,6 +224,15 @@ public partial class MainWindow : Window
         ApplyGeometry();
         UpdateRegion(settled: true);
         UpdateCaptureArea();
+    }
+
+    /// <summary>Another monitor was picked in the Theme tab. The panel closes, since the mouse stays behind.</summary>
+    void MoveToChosenDisplay()
+    {
+        Collapse();
+        PlaceWindow();
+        UpdateRegion(settled: false);   // the closing panel is still larger than the pill
+        CaptureBackdrop();
     }
 
     // ── window region: only the island (plus room for its shadow) is visible and catches the mouse ──

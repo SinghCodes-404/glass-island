@@ -137,13 +137,12 @@ public partial class MainWindow
 
     Int32Rect ScreenRegion()
     {
-        var mon = PrimaryMonitorRect();
-        return new Int32Rect(_screenRect.X - mon.Left, _screenRect.Y - mon.Top, _screenRect.Width, _screenRect.Height);
+        return new Int32Rect(_screenRect.X - _monitor.Left, _screenRect.Y - _monitor.Top, _screenRect.Width, _screenRect.Height);
     }
 
     void LoadFakeScreen(string path)
     {
-        var mon = PrimaryMonitorRect();
+        var mon = _monitor;
         var img = new BitmapImage();
         img.BeginInit();
         img.UriSource = new Uri(Path.GetFullPath(path));

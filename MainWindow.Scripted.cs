@@ -107,8 +107,7 @@ public partial class MainWindow
         if (App.BackdropPath != null) LoadFakeScreen(App.BackdropPath);
         else
         {
-            var mon = PrimaryMonitorRect();
-            _fakeScreen = BackdropCapture.CaptureRaw(new Int32Rect(mon.Left, mon.Top, mon.Width, mon.Height));
+            _fakeScreen = BackdropCapture.CaptureRaw(new Int32Rect(_monitor.Left, _monitor.Top, _monitor.Width, _monitor.Height));
         }
         SnapshotBg.Source = new CroppedBitmap(_fakeScreen, ScreenRegion());
         SnapshotBg.Visibility = Visibility.Visible;

@@ -355,10 +355,12 @@ public sealed class ThemeViewModel : Observable
     public Relay RotateCommand { get; }
     public Relay TuckCommand { get; }
     public Relay TuckStyleCommand { get; }
+    public Relay DisplayCommand { get; }
 
     public event Action? GlassModeChanged;
     /// <summary>Tuck delay, tuck style or fullscreen behaviour changed.</summary>
     public event Action? IslandBehaviorChanged;
+    public event Action? IslandDisplayChanged;
 
     public ThemeViewModel(MainViewModel root)
     {
@@ -404,6 +406,13 @@ public sealed class ThemeViewModel : Observable
             Raise(nameof(TuckStyleLabel));
             IslandBehaviorChanged?.Invoke();
         });
+        DisplayCommand = new Relay(() =>
+        {
+            _root.Settings.IslandDisplay = DisplayChoice.Next(Native.Displays(), _root.Settings.IslandDisplay);
+            _root.Settings.Save();
+            RefreshDisplays();
+            IslandDisplayChanged?.Invoke();
+        });
     }
 
     public bool OnlineArtwork
@@ -420,6 +429,16 @@ public sealed class ThemeViewModel : Observable
 
     public string TuckLabel => _root.Settings.TuckSeconds == 0 ? "Never" : $"{_root.Settings.TuckSeconds} s";
     public string TuckStyleLabel => _root.Settings.TuckStyle == "Hidden" ? "Nothing" : "A line";
+
+    public bool HasMultipleDisplays => Native.Displays().Count > 1;
+    public string DisplayLabel => DisplayChoice.Label(Native.Displays(), _root.Settings.IslandDisplay);
+
+    /// <summary>Call after a monitor is chosen, connected or removed.</summary>
+    public void RefreshDisplays()
+    {
+        Raise(nameof(HasMultipleDisplays));
+        Raise(nameof(DisplayLabel));
+    }
 
     public bool HideInFullscreen
     {

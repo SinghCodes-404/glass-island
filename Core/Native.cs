@@ -43,6 +43,13 @@ internal static class Native
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     public struct MONITORINFO { public int cbSize; public RECT rcMonitor; public RECT rcWork; public uint dwFlags; }
 
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct MONITORINFOEX
+    {
+        public int cbSize; public RECT rcMonitor; public RECT rcWork; public uint dwFlags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string szDevice;
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     public struct BITMAPINFOHEADER
     {
@@ -70,6 +77,7 @@ internal static class Native
     [DllImport("user32.dll")] public static extern IntPtr MonitorFromPoint(POINT pt, uint flags);
     [DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool GetMonitorInfo(IntPtr hMon, ref MONITORINFO info);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool GetMonitorInfo(IntPtr hMon, ref MONITORINFOEX info);
     [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
     [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr hWnd);
     [DllImport("user32.dll")] public static extern int ReleaseDC(IntPtr hWnd, IntPtr hdc);
@@ -127,37 +135,55 @@ internal static class Native
 
     [DllImport("shcore.dll")] public static extern int GetDpiForMonitor(IntPtr hMon, int type, out uint dpiX, out uint dpiY);
 
-    public static uint PrimaryDpi()
+    static uint DpiOf(IntPtr mon) => GetDpiForMonitor(mon, 0, out var x, out _) == 0 && x > 0 ? x : 96;
+
+    static (List<Display> Displays, List<IntPtr> Handles) ConnectedDisplays()
     {
-        var mon = MonitorFromPoint(new POINT { X = 0, Y = 0 }, 1);
-        return GetDpiForMonitor(mon, 0, out var x, out _) == 0 && x > 0 ? x : 96;
+        var displays = new List<Display>();
+        var handles = new List<IntPtr>();
+        EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr mon, IntPtr _, ref RECT _, IntPtr _) =>
+        {
+            var info = new MONITORINFOEX { cbSize = Marshal.SizeOf<MONITORINFOEX>() };
+            if (GetMonitorInfo(mon, ref info))
+            {
+                displays.Add(new Display(info.szDevice, (info.dwFlags & 1 /* MONITORINFOF_PRIMARY */) != 0));
+                handles.Add(mon);
+            }
+            return true;
+        }, IntPtr.Zero);
+        return (displays, handles);
     }
 
-    public static RECT PrimaryMonitorRect()
+    public static IReadOnlyList<Display> Displays() => ConnectedDisplays().Displays;
+
+    /// <summary>Position and DPI of the monitor the island belongs on (see <see cref="DisplayChoice"/>).</summary>
+    public static (RECT Area, uint Dpi) IslandMonitor(string saved)
     {
-        var mon = MonitorFromPoint(new POINT { X = 0, Y = 0 }, 1 /* MONITOR_DEFAULTTOPRIMARY */);
+        var (displays, handles) = ConnectedDisplays();
+        int i = DisplayChoice.Find(displays, saved);
+        var mon = i >= 0 ? handles[i] : MonitorFromPoint(new POINT { X = 0, Y = 0 }, 1 /* MONITOR_DEFAULTTOPRIMARY */);
         var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
         GetMonitorInfo(mon, ref info);
-        return info.rcMonitor;
+        return (info.rcMonitor, DpiOf(mon));
     }
 
     public enum Fullscreen { None, Overlay, Exclusive }
 
     /// <summary>
-    /// What owns the primary screen. <see cref="Fullscreen.Overlay"/>: a borderless fullscreen window (F11 browser,
+    /// What owns the island's screen. <see cref="Fullscreen.Overlay"/>: a borderless fullscreen window (F11 browser,
     /// video player, borderless game) that a topmost window can still draw over, so the island can be revealed
     /// on hover. <see cref="Fullscreen.Exclusive"/>: exclusive D3D fullscreen or presentation mode — nothing can
     /// show on top, so the island stays hidden.
     /// </summary>
-    public static Fullscreen GetFullscreen()
+    public static Fullscreen GetFullscreen(RECT monitor)
     {
         // 3 = exclusive D3D fullscreen, 4 = presentation mode. (2 = "busy" is not used: with an auto-hide
         // taskbar Windows reports it for ordinary maximized windows too.)
         if (SHQueryUserNotificationState(out int state) == 0 && state is 3 or 4) return Fullscreen.Exclusive;
-        return IsBorderlessFullscreen() ? Fullscreen.Overlay : Fullscreen.None;
+        return IsBorderlessFullscreen(monitor) ? Fullscreen.Overlay : Fullscreen.None;
     }
 
-    static bool IsBorderlessFullscreen()
+    static bool IsBorderlessFullscreen(RECT monitor)
     {
         var fg = GetForegroundWindow();
         if (fg == IntPtr.Zero || fg == GetShellWindow() || fg == GetDesktopWindow()) return false;
@@ -175,10 +201,9 @@ internal static class Native
         int style = GetWindowLong(fg, GWL_STYLE);
         if ((style & WS_CAPTION) == WS_CAPTION) return false;
         if (!GetWindowRect(fg, out var r)) return false;
-        var primary = PrimaryMonitorRect();
         const int tolerance = 1;
-        return Math.Abs(r.Left - primary.Left) <= tolerance && Math.Abs(r.Top - primary.Top) <= tolerance &&
-               Math.Abs(r.Right - primary.Right) <= tolerance && Math.Abs(r.Bottom - primary.Bottom) <= tolerance;
+        return Math.Abs(r.Left - monitor.Left) <= tolerance && Math.Abs(r.Top - monitor.Top) <= tolerance &&
+               Math.Abs(r.Right - monitor.Right) <= tolerance && Math.Abs(r.Bottom - monitor.Bottom) <= tolerance;
     }
 
     /// <summary>Class and title of the foreground window, for the log.</summary>

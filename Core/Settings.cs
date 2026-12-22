@@ -30,6 +30,8 @@ public sealed partial class AppSettings
     public int TuckSeconds { get; set; } = 4;
     /// <summary>"Line" (slim indicator) or "Hidden" (nothing; hover the top edge to reveal).</summary>
     public string TuckStyle { get; set; } = "Line";
+    /// <summary>Monitor the island sits on, such as "\\.\DISPLAY2"; "" = the main display.</summary>
+    public string IslandDisplay { get; set; } = "";
     public int FocusMinutes { get; set; } = 25;
     public int RotateMinutes { get; set; }
     /// <summary>-1 = all monitors, otherwise the Wallpaper Engine monitor index.</summary>
@@ -77,6 +79,7 @@ public sealed partial class AppSettings
         Todos = Todos?.Where(t => !string.IsNullOrWhiteSpace(t?.Text)).ToList() ?? [];
         if (ThemeMode is not ("Manual" or "Auto")) ThemeMode = "Manual";
         if (TuckStyle is not ("Line" or "Hidden")) TuckStyle = "Line";
+        IslandDisplay ??= "";
         if (string.IsNullOrWhiteSpace(AssistantModel)) AssistantModel = new AppSettings().AssistantModel;
         LightHour = Math.Clamp(LightHour, 0, 23);
         DarkHour = Math.Clamp(DarkHour, 0, 23);

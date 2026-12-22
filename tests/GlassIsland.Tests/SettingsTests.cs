@@ -62,9 +62,9 @@ public sealed class SettingsTests : IDisposable
     [Fact]
     public void Impossible_values_are_repaired()
     {
-        var s = LoadText("""{ "FocusMinutes": 0, "TuckSeconds": -5, "RotateMinutes": 99999999, "Monitor": -9, "LightHour": 40, "ThemeMode": "x", "TuckStyle": null, "AssistantModel": "" }""");
+        var s = LoadText("""{ "FocusMinutes": 0, "TuckSeconds": -5, "RotateMinutes": 99999999, "Monitor": -9, "LightHour": 40, "ThemeMode": "x", "TuckStyle": null, "IslandDisplay": null, "AssistantModel": "" }""");
         Assert.Equal((25, 4, 0, -1, 23), (s.FocusMinutes, s.TuckSeconds, s.RotateMinutes, s.Monitor, s.LightHour));
-        Assert.Equal(("Manual", "Line"), (s.ThemeMode, s.TuckStyle));
+        Assert.Equal(("Manual", "Line", ""), (s.ThemeMode, s.TuckStyle, s.IslandDisplay));
         Assert.NotEmpty(s.AssistantModel);
     }
 

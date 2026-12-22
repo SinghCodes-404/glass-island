@@ -631,6 +631,11 @@
                                             <Button Style="{StaticResource GhostPillButton}" Height="24" Padding="10,0" FontSize="11" HorizontalAlignment="Right"
                                                     Command="{Binding Theme.TuckStyleCommand}" Content="{Binding Theme.TuckStyleLabel}" ToolTip="A slim line, or nothing at all (hover the top edge to bring it back)" />
                                         </Grid>
+                                        <Grid Style="{StaticResource SettingRow}" Visibility="{Binding Theme.HasMultipleDisplays, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="Show on" VerticalAlignment="Center" />
+                                            <Button Style="{StaticResource GhostPillButton}" Height="24" Padding="10,0" FontSize="11" HorizontalAlignment="Right"
+                                                    Command="{Binding Theme.DisplayCommand}" Content="{Binding Theme.DisplayLabel}" ToolTip="Which monitor the island sits on" />
+                                        </Grid>
                                         <Grid Style="{StaticResource SettingRow}">
                                             <TextBlock Text="Hide in fullscreen apps" VerticalAlignment="Center" />
                                             <ToggleButton Style="{StaticResource Switch}" HorizontalAlignment="Right" IsChecked="{Binding Theme.HideInFullscreen, Mode=TwoWay}" />

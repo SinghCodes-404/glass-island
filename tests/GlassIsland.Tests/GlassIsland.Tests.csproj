@@ -11,6 +11,7 @@
 
   <ItemGroup>
     <Compile Include="..\..\Core\ColorMath.cs" Link="App\ColorMath.cs" />
+    <Compile Include="..\..\Core\DisplayChoice.cs" Link="App\DisplayChoice.cs" />
     <Compile Include="..\..\Core\LruCache.cs" Link="App\LruCache.cs" />
     <Compile Include="..\..\Core\RecentList.cs" Link="App\RecentList.cs" />
     <Compile Include="..\..\Core\Settings.cs" Link="App\Settings.cs" />
